@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Экспорт документов</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 900px; margin: 30px auto; padding: 0 16px; }
+    table { border-collapse: collapse; width: 100%; margin-top: 16px; }
+    th, td { border: 1px solid #ccc; padding: 8px; text-align: left; }
+    td.num { text-align: right; white-space: nowrap; }
+    button { cursor: pointer; padding: 5px 10px; }
+  </style>
+</head>
+<body>
+  <h1>Заказы</h1>
+
+  <label>Статус:
+    <select id="status">
+      <option value="">Все</option>
+      <option value="new">Новые</option>
+      <option value="paid">Оплаченные</option>
+      <option value="cancelled">Отменённые</option>
+    </select>
+  </label>
+  <button id="export">Экспорт в Excel (.xlsx)</button>
+  <p id="message" role="status"></p>
+
+  <table>
+    <thead>
+      <tr><th>Номер</th><th>Дата</th><th>Клиент</th><th>Статус</th><th>Сумма</th><th>PDF</th></tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+
+  <script>
+    const LABELS = { new: 'Новый', paid: 'Оплачен', cancelled: 'Отменён' };
+    const status = document.getElementById('status');
+    const rows = document.getElementById('rows');
+    const message = document.getElementById('message');
+    const query = () => (status.value ? `?status=${status.value}` : '');
+
+    function addButton(cell, text, onClick) {
+      const button = document.createElement('button');
+      button.textContent = text;
+      button.addEventListener('click', onClick);
+      cell.append(button, ' ');
+    }
+
+    async function loadOrders() {
+      message.textContent = '';
+      const response = await fetch(`/api/orders${query()}`);
+      const orders = await response.json();
+      rows.replaceChildren();
+
+      orders.forEach((order) => {
+        const row = rows.insertRow();
+        [
+          order.number,
+          order.date.split('-').reverse().join('.'),
+          order.customer.name,
+          LABELS[order.status] || order.status
+        ].forEach((value) => { row.insertCell().textContent = value; });
+
+        const total = row.insertCell();
+        total.className = 'num';
+        total.textContent = order.total.toLocaleString('ru-RU', { style: 'currency', currency: 'RUB' });
+
+        const actions = row.insertCell();
+        const url = `/api/orders/${order.id}/pdf`;
+        addButton(actions, 'Открыть PDF', () => window.open(url, '_blank'));
+        addButton(actions, 'Скачать PDF', () => { window.location.href = `${url}?download=1`; });
+      });
+    }
+
+    status.addEventListener('change', loadOrders);
+    document.getElementById('export').addEventListener('click', () => {
+      if (!rows.children.length) {
+        message.textContent = 'Нет заказов для экспорта';
+        return;
+      }
+      window.location.href = `/api/orders/export/xlsx${query()}`;
+    });
+    loadOrders();
+  </script>
+</body>
+</html>
